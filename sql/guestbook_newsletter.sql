@@ -40,7 +40,8 @@ CREATE INDEX IF NOT EXISTS idx_subscriber_ip ON subscriber(ip_hash, created_at);
 CREATE TABLE IF NOT EXISTS newsletter_campaign (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
     kind          TEXT NOT NULL,     -- 'post' | 'photo' | 'video' | 'note'
-    ref_id        INTEGER NOT NULL,  -- id en entry (o en note)
+    ref_id        INTEGER NOT NULL,  -- id principal en entry (o en note)
+    ref_ids       TEXT NOT NULL,     -- todos los ids, separados por coma (lote de fotos)
     subject       TEXT NOT NULL,
     html          TEXT NOT NULL,     -- con {{UNSUBSCRIBE_URL}} por reemplazar
     text          TEXT NOT NULL,
@@ -56,10 +57,12 @@ CREATE TABLE IF NOT EXISTS newsletter_campaign (
 CREATE TABLE IF NOT EXISTS newsletter_delivery (
     campaign_id    INTEGER NOT NULL REFERENCES newsletter_campaign(id) ON DELETE CASCADE,
     subscriber_id  INTEGER NOT NULL REFERENCES subscriber(id) ON DELETE CASCADE,
-    status         TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending', 'sent', 'failed', 'skipped')),
+    status         TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending', 'sending', 'sent', 'failed', 'skipped')),
+    claimed_at     TEXT,             -- cuando un lote la tomo ('sending')
     message_id     TEXT,
     error          TEXT,
     sent_at        TEXT,
     PRIMARY KEY (campaign_id, subscriber_id)
 );
+CREATE INDEX IF NOT EXISTS idx_campaign_ref ON newsletter_campaign(kind, ref_id);
 CREATE INDEX IF NOT EXISTS idx_delivery_pending ON newsletter_delivery(status, campaign_id);
