@@ -3,9 +3,6 @@ main = "src/api.py"
 compatibility_date = "2026-06-18"
 compatibility_flags = ["python_workers"]
 
-[vars]
-R2_PUBLIC_BASE = "https://media.javierfuenzam.com"
-
 [[d1_databases]]
 binding = "cms"
 database_name = "cms"
@@ -14,3 +11,26 @@ database_id = "9e99eed6-cb12-4ab3-a558-d2d14a25379f"
 [[r2_buckets]]
 binding = "cms_media"
 bucket_name = "cms-media"
+
+# --- Libro de visitas y newsletter ------------------------------------------------
+# Correo saliente con Cloudflare Email Service. El dominio del remitente tiene que
+# estar dado de alta en Email Service (Dashboard > Email > Email Sending).
+# En el plan Workers Free solo se puede mandar a direcciones verificadas de la
+# cuenta; para mandar a cualquier suscriptor hace falta Workers Paid.
+[[send_email]]
+name = "EMAIL"
+remote = true
+allowed_sender_addresses = ["newsletter@javierfuenzam.com"]
+
+[vars]
+R2_PUBLIC_BASE = "https://media.javierfuenzam.com"
+SITE_BASE = "https://javierfuenzam.com"
+API_BASE = "https://api.javierfuenzam.com"
+NEWSLETTER_FROM = "newsletter@javierfuenzam.com"
+NEWSLETTER_FROM_NAME = "Javier Fuenzalida"
+# Respuesta a la pregunta contra el spam del libro de visitas.
+GUESTBOOK_ANSWER = "7"
+# Opcionales, como secrets (no van en el repo publico):
+#   npx wrangler secret put NEWSLETTER_REPLY_TO    # a donde llegan las respuestas
+#   npx wrangler secret put GUESTBOOK_NOTIFY_TO    # aviso de firma nueva
+#   npx wrangler secret put IP_SALT                # sal para el hash de IP
