@@ -13,7 +13,7 @@ def test_double_opt_in_flow(client, env):
     msg = env.EMAIL.sent[0]
     tok = token_of(env, "ana@example.com")
     assert msg["to"] == "ana@example.com" and tok in msg["html"] and tok in msg["text"]
-    assert msg["from"] == {"email": "newsletter@javierfuenzam.com", "name": "Javier Fuenzalida"}
+    assert msg["from"] == {"address": "newsletter@javierfuenzam.com", "name": "Javier Fuenzalida"}
 
     r = client.get(f"/api/newsletter/confirm?token={tok}")
     assert r.status_code == 200 and "confirmada" in r.text
