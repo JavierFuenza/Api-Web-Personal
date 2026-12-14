@@ -160,7 +160,7 @@ async def sign_guestbook(request: Request, data: SignIn):
 async def _notify_owner(env, name, website, message, flag):
     """Aviso opcional a Javier (GUESTBOOK_NOTIFY_TO). Nunca rompe la firma."""
     to = env_str(env, "GUESTBOOK_NOTIFY_TO")
-    if not to or getattr(env, "EMAIL", None) is None:
+    if not to or not mailer.configured(env):
         return
     moderate_url = env_str(env, "GUESTBOOK_MODERATE_URL")
     subject = f"Nueva firma en el libro de visitas: {name}"
