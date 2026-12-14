@@ -1,7 +1,9 @@
-"""Public, read-only JSON API for the personal photo/video/post CMS.
+"""Public JSON API for the personal photo/video/post CMS.
 
-Cloudflare Python Worker (FastAPI). Serves only GET under /api/*. Shares D1
-``cms`` and R2 ``cms_media`` with the admin CMS. No Cloudflare Access — public.
+Cloudflare Python Worker (FastAPI). Shares D1 ``cms`` and R2 ``cms_media`` with
+the admin CMS. No Cloudflare Access — public. Almost everything is GET; the
+only writes are signing the guestbook (guestbook.py) and subscribing to the
+newsletter (subscribe.py). Moderation and sending live in the CMS.
 """
 
 import re
@@ -12,14 +14,18 @@ from fastapi import FastAPI, Request, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 
 import db
+import guestbook
+import subscribe
 
 app = FastAPI()
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_methods=["GET"],
+    allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
+app.include_router(guestbook.router)
+app.include_router(subscribe.router)
 
 
 # --- helpers -------------------------------------------------------------------
