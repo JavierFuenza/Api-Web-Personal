@@ -58,8 +58,8 @@ def _excerpt(body, length=200):
     text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", text)
     # Marcadores al inicio de linea: encabezados, citas, listas
     text = re.sub(r"(?m)^[ \t]*(?:#{1,6}|>|[-*+]|\d+\.)[ \t]+", "", text)
-    # Enfasis e inline code: * _ ~ `
-    text = re.sub(r"[*_~`]+", "", text)
+    # Enfasis, tachado, resaltado e inline code: * _ ~ ` ==
+    text = re.sub(r"[*_~`]+|==", "", text)
     # Colapsar espacios en blanco
     text = " ".join(text.split())
     if len(text) <= length:

@@ -98,3 +98,8 @@ def test_site_returns_blocks_with_dates(client, env):
     env.cms.conn.commit()
     assert client.get("/api/site").json() == {
         "perfil": {"nombre": "Javier", "descripcion": "Hola", "updated_at": "2026-12-14T10:00:00"}}
+
+
+def test_excerpt_drops_all_format_marks():
+    import api
+    assert api._excerpt("Hoy **leí** ~~poco~~ ==mucho== y _más_.") == "Hoy leí poco mucho y más."
