@@ -225,3 +225,6 @@ pylock.toml
 .wrangler
 .venv*
 instrucciones.md
+
+# Tests
+.pytest_cache/

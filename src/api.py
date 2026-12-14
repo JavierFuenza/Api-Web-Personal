@@ -1,7 +1,9 @@
-"""Public, read-only JSON API for the personal photo/video/post CMS.
+"""Public JSON API for the personal photo/video/post CMS.
 
-Cloudflare Python Worker (FastAPI). Serves only GET under /api/*. Shares D1
-``cms`` and R2 ``cms_media`` with the admin CMS. No Cloudflare Access — public.
+Cloudflare Python Worker (FastAPI). Shares D1 ``cms`` and R2 ``cms_media`` with
+the admin CMS. No Cloudflare Access — public. Almost everything is GET; the
+only writes are signing the guestbook (guestbook.py) and subscribing to the
+newsletter (subscribe.py). Moderation and sending live in the CMS.
 """
 
 import re
@@ -12,14 +14,20 @@ from fastapi import FastAPI, Request, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 
 import db
+import app_public
+import guestbook
+import subscribe
 
 app = FastAPI()
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_methods=["GET"],
+    allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
+app.include_router(app_public.router)
+app.include_router(guestbook.router)
+app.include_router(subscribe.router)
 
 
 # --- helpers -------------------------------------------------------------------
@@ -57,6 +65,13 @@ def _excerpt(body, length=200):
     if len(text) <= length:
         return text
     return text[:length].rstrip() + "…"
+
+
+def _reading_time(body, words_per_minute=200):
+    """Minutos de lectura estimados (minimo 1) a partir del cuerpo en markdown."""
+    if not body:
+        return None
+    return max(1, round(len(_excerpt(body, length=10**9).split()) / words_per_minute))
 
 
 def _parse_tags(tags):
@@ -135,7 +150,10 @@ def _media_item(env, row):
         "film_stock": row["film_stock"],
         "width": row["width"],
         "height": row["height"],
+        "album_id": row.get("album_id"),
         "album_name": row.get("album_name"),
+        "created_at": row.get("created_at"),
+        "published_at": row.get("published_at"),
         "tags": row.get("tags", []),
         "url": _media_url(env, row.get("file_path")),
     }
@@ -234,7 +252,10 @@ async def get_posts(request: Request, limit: int | None = None, offset: int = 0)
             "slug": r["slug"],
             "title": r["title"],
             "published_at": r["published_at"],
+            "created_at": r.get("created_at"),
             "excerpt": _excerpt(r.get("body")),
+            "tags": r.get("tags", []),
+            "reading_time": _reading_time(r.get("body")),
         }
         for r in rows
     ]

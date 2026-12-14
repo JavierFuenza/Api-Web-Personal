@@ -85,10 +85,12 @@ FROM entry e WHERE e.type = 'photo' AND e.status = 'published'
 """
 
 _SQL_POSTS = """
-SELECT e.id, e.slug, e.title, e.published_at, e.body
+SELECT e.id, e.slug, e.title, e.published_at, e.created_at, e.body,
+  (SELECT group_concat(t.name) FROM entry_tag et
+     JOIN tag t ON t.id = et.tag_id WHERE et.entry_id = e.id) AS tags
 FROM entry e
 WHERE e.type = 'post' AND e.status = 'published'
-ORDER BY e.published_at DESC
+ORDER BY COALESCE(e.published_at, e.created_at) DESC, e.id DESC
 """
 
 _SQL_RANDOM_PHOTOS = """
@@ -196,6 +198,7 @@ async def get_media(env, media_type, *, album=None, tags=None,
 SELECT
   e.id, e.slug, e.title, e.description, e.taken_at, e.is_analog,
   e.camera_model, e.film_stock, e.width, e.height, e.file_path,
+  e.album_id, e.created_at, e.published_at,
   a.name AS album_name,
   (SELECT group_concat(t.name) FROM entry_tag et
      JOIN tag t ON t.id = et.tag_id WHERE et.entry_id = e.id) AS tags
@@ -279,7 +282,11 @@ async def get_posts(env, limit=None, offset=0):
         res = await env.cms.prepare(sql).bind(limit, offset).all()
     else:
         res = await env.cms.prepare(sql).all()
-    return _to_list(res)
+    rows = _to_list(res)
+    for r in rows:
+        raw = r.get("tags")
+        r["tags"] = raw.split(",") if raw else []
+    return rows
 
 
 # --- random photos -------------------------------------------------------------
