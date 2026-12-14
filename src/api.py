@@ -14,6 +14,7 @@ from fastapi import FastAPI, Request, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 
 import db
+import app_public
 import guestbook
 import subscribe
 
@@ -24,6 +25,7 @@ app.add_middleware(
     allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
+app.include_router(app_public.router)
 app.include_router(guestbook.router)
 app.include_router(subscribe.router)
 
