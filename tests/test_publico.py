@@ -84,3 +84,17 @@ def test_cors_preflight_allows_post_from_the_site(client):
     })
     assert r.status_code == 200
     assert "POST" in r.headers["access-control-allow-methods"]
+
+
+def test_site_empty_when_table_missing(client):
+    assert client.get("/api/site").json() == {}
+
+
+def test_site_returns_blocks_with_dates(client, env):
+    env.cms.conn.executescript(APP_SCHEMA)
+    env.cms.conn.execute("INSERT INTO site_text VALUES (?, ?, ?)",
+                         ("perfil", json.dumps({"nombre": "Javier", "descripcion": "Hola"}), "2026-12-14T10:00:00"))
+    env.cms.conn.execute("INSERT INTO site_text VALUES ('roto', 'no es json', '2026-12-14T10:00:00')")
+    env.cms.conn.commit()
+    assert client.get("/api/site").json() == {
+        "perfil": {"nombre": "Javier", "descripcion": "Hola", "updated_at": "2026-12-14T10:00:00"}}

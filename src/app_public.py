@@ -2,8 +2,9 @@
 
   GET /api/ahora               lineas vigentes de /ahora y su fecha
   GET /api/notes?limit&offset  notas cortas publicadas, la mas nueva primero
+  GET /api/site                textos fijos del sitio editados en el CMS
 
-Las tablas `note` y `ahora_snapshot` las crea el CMS (src/app_db.py, GET /init).
+Las tablas `note`, `ahora_snapshot` y `site_text` las crea el CMS (src/app_db.py).
 Si todavia no existen, se responde vacio en vez de 500.
 """
 
@@ -16,6 +17,8 @@ from db import _to_dict, _to_list
 router = APIRouter()
 
 _SQL_AHORA = "SELECT lines, created_at FROM ahora_snapshot ORDER BY id DESC LIMIT 1"
+
+_SQL_SITE = "SELECT key, value, updated_at FROM site_text"
 
 _SQL_NOTES = """
 SELECT id, body, file_path, width, height, published_at
@@ -61,3 +64,23 @@ async def get_notes(request: Request, limit: int = 20, offset: int = 0):
         }
         for r in rows
     ]
+
+
+@router.get("/api/site")
+async def get_site(request: Request):
+    """{bloque: {...campos, updated_at}}: perfil, fijado, me_gusta, sitios,
+    otras_paginas, ahora. Un bloque que falta significa "usar el texto del HTML"."""
+    env = request.scope["env"]
+    try:
+        rows = _to_list(await env.cms.prepare(_SQL_SITE).all())
+    except Exception:
+        return {}
+    out = {}
+    for r in rows:
+        try:
+            value = json.loads(r["value"])
+        except ValueError:
+            continue
+        if isinstance(value, dict):
+            out[r["key"]] = {**value, "updated_at": r["updated_at"]}
+    return out

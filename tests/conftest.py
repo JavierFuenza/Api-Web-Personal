@@ -41,6 +41,7 @@ CREATE TABLE note (
     created_at TEXT, published_at TEXT);
 CREATE TABLE ahora_snapshot (
     id INTEGER PRIMARY KEY AUTOINCREMENT, lines TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE TABLE site_text (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL);
 """
 
 
