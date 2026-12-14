@@ -67,6 +67,13 @@ def _excerpt(body, length=200):
     return text[:length].rstrip() + "…"
 
 
+def _reading_time(body, words_per_minute=200):
+    """Minutos de lectura estimados (minimo 1) a partir del cuerpo en markdown."""
+    if not body:
+        return None
+    return max(1, round(len(_excerpt(body, length=10**9).split()) / words_per_minute))
+
+
 def _parse_tags(tags):
     if not tags:
         return None
@@ -143,7 +150,10 @@ def _media_item(env, row):
         "film_stock": row["film_stock"],
         "width": row["width"],
         "height": row["height"],
+        "album_id": row.get("album_id"),
         "album_name": row.get("album_name"),
+        "created_at": row.get("created_at"),
+        "published_at": row.get("published_at"),
         "tags": row.get("tags", []),
         "url": _media_url(env, row.get("file_path")),
     }
@@ -242,7 +252,10 @@ async def get_posts(request: Request, limit: int | None = None, offset: int = 0)
             "slug": r["slug"],
             "title": r["title"],
             "published_at": r["published_at"],
+            "created_at": r.get("created_at"),
             "excerpt": _excerpt(r.get("body")),
+            "tags": r.get("tags", []),
+            "reading_time": _reading_time(r.get("body")),
         }
         for r in rows
     ]

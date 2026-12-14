@@ -28,6 +28,19 @@ CREATE TABLE entry (
     width INTEGER, height INTEGER, taken_at TEXT, is_analog INTEGER DEFAULT 0,
     camera_model TEXT, film_stock TEXT, duration INTEGER, album_id INTEGER,
     status TEXT NOT NULL DEFAULT 'draft', created_at TEXT, published_at TEXT);
+CREATE TABLE tag (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE);
+CREATE TABLE entry_tag (entry_id INTEGER NOT NULL, tag_id INTEGER NOT NULL,
+    PRIMARY KEY (entry_id, tag_id));
+"""
+
+# Tablas que crea el CMS (src/app_db.py) para lo publicado desde la app.
+APP_SCHEMA = """
+CREATE TABLE note (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, body TEXT NOT NULL, file_path TEXT,
+    width INTEGER, height INTEGER, status TEXT NOT NULL DEFAULT 'published',
+    created_at TEXT, published_at TEXT);
+CREATE TABLE ahora_snapshot (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, lines TEXT NOT NULL, created_at TEXT NOT NULL);
 """
 
 
