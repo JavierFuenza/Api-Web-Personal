@@ -44,19 +44,38 @@ def _error(status, error, message):
     return JSONResponse({"ok": False, "error": error, "message": message}, status_code=status)
 
 
+_WEBSITE_PROHIBIDOS = re.compile(r"[\s\"'<>\\]")
+
+
 def normalize_website(raw):
-    """Devuelve una URL http(s) valida o None. Lanza ValueError si no sirve."""
-    raw = (raw or "").strip()
+    """Devuelve una URL http(s) valida o None. Lanza ValueError si no sirve.
+
+    Estricta (API-07 en docs/seguridad.md): sin comillas, <, >, \\, espacios ni caracteres
+    de control, sin usuario:clave@ (`https://google.com:x@evil.com` parece de google.com
+    y lleva a evil.com) y con puerto numerico. Hoy el sitio y el aviso al dueno escapan
+    la URL, pero no debe depender de que todo lugar que la muestre escape bien.
+    Solo se recortan espacios: un tabulador o salto de linea al final es un error.
+    """
+    raw = (raw or "").strip(" ")
     if not raw:
         return None
     if len(raw) > MAX_WEBSITE:
         raise ValueError("La dirección de tu página es muy larga.")
+    invalida = ValueError("La dirección de tu página no parece válida.")
+    if _WEBSITE_PROHIBIDOS.search(raw) or any(ord(c) < 33 or ord(c) == 127 for c in raw):
+        raise invalida
     if not re.match(r"^https?://", raw, re.I):
         raw = "https://" + raw
     parsed = urlparse(raw)
     host = parsed.hostname or ""
-    if parsed.scheme not in ("http", "https") or "." not in host or " " in raw:
-        raise ValueError("La dirección de tu página no parece válida.")
+    if parsed.scheme not in ("http", "https") or "." not in host:
+        raise invalida
+    if parsed.username is not None or parsed.password is not None:
+        raise invalida
+    try:
+        parsed.port  # lanza ValueError si no es numerico o esta fuera de rango
+    except ValueError:
+        raise invalida
     return raw
 
 

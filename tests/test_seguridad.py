@@ -250,7 +250,6 @@ def test_sitio_web_con_esquema_peligroso_se_rechaza(client, web):
     assert r.status_code == 400 and r.json()["error"] == "website"
 
 
-@pendiente("API-07", "el sitio web acepta comillas, < >, usuario:clave@ y caracteres de control")
 @pytest.mark.parametrize("web", ['https://a.com/"><script>alert(1)</script>', "https://a.com/'onmouseover='x",
                                  "https://a.com/<b>", "https://google.com:x@evil.com", "https://a.com\\@evil.com",
                                  "https://a.com/\x00", "https://a.com/\t"])
