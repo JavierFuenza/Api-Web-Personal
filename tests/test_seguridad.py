@@ -359,6 +359,24 @@ def test_tope_de_confirmaciones_por_destinatario(client, env):
     assert len(enviados) <= 3
 
 
+def test_botones_de_confirmar_y_baja_mandan_origin_null(client, env):
+    """Con Referrer-Policy: no-referrer (API-04) el navegador manda `Origin: null` en el POST
+    del formulario de la pagina, incluso al mismo origen: esos dos botones tienen que seguir
+    funcionando (API-06). Firmar y suscribir con `null` siguen rechazados."""
+    suscribir(client, "n@example.com")
+    token = env.cms.conn.execute("SELECT token FROM subscriber").fetchone()[0]
+    r = client.post(f"/api/newsletter/confirm?token={token}", headers={"Origin": "null"})
+    assert r.status_code == 200
+    r = client.post(f"/api/newsletter/unsubscribe?token={token}", headers={"Origin": "null"})
+    assert r.status_code == 200
+    assert env.cms.conn.execute("SELECT status FROM subscriber").fetchone()[0] == "unsubscribed"
+    for ruta in ("/api/guestbook", "/api/newsletter/subscribe"):
+        assert client.post(ruta, json={"name": "a", "message": "b", "human": "7", "email": "a@b.cl"},
+                           headers={"Origin": "null"}).status_code == 403
+    # un origen ajeno real sigue sin poder usar esas rutas desde un navegador
+    assert client.post(f"/api/newsletter/unsubscribe?token={token}", headers={"Origin": OTRO}).status_code == 403
+
+
 # --- Navegador: CORS, origen y cabeceras (API-04, API-06) --------------------------------------
 
 def test_cors_nunca_con_credenciales(client):
@@ -384,7 +402,6 @@ def test_escrituras_solo_desde_el_sitio(client, ruta):
     assert ok.status_code == 200
 
 
-@pendiente("API-04", "las paginas HTML de confirmar y darse de baja no mandan cabeceras de seguridad")
 @pytest.mark.parametrize("ruta", ["/api/newsletter/confirm?token=x", "/api/newsletter/unsubscribe?token=x"])
 def test_paginas_html_con_cabeceras_de_seguridad(client, ruta):
     h = client.get(ruta).headers
@@ -394,7 +411,6 @@ def test_paginas_html_con_cabeceras_de_seguridad(client, ruta):
     assert h.get("referrer-policy") == "no-referrer"
 
 
-@pendiente("API-04", "las respuestas JSON no mandan nosniff")
 def test_json_con_nosniff(client):
     assert client.get("/api/posts").headers.get("x-content-type-options") == "nosniff"
 
