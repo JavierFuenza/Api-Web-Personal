@@ -6,9 +6,10 @@ Cloudflare Access. Aqui solo se crean firmas en estado 'pending'.
 
 import math
 import re
+from typing import Annotated
 from urllib.parse import urlparse
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
@@ -93,7 +94,7 @@ def _public_item(row):
 
 
 @router.get("/api/guestbook")
-async def list_guestbook(request: Request, page: int = 1, limit: int = PAGE_SIZE):
+async def list_guestbook(request: Request, page: Annotated[int, Query(le=100_000)] = 1, limit: int = PAGE_SIZE):
     env = request.scope["env"]
     limit = max(1, min(limit, 50))
     page = max(1, page)

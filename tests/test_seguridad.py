@@ -163,7 +163,6 @@ def test_limite_maximo_razonable_funciona(client, env, ruta):
     assert len(client.get(f"{ruta}?limit=200").json()) == 200  # lo usa el sitio
 
 
-@pendiente("API-01", "limit sin tope: -1 o 100000 devuelven toda la tabla")
 @pytest.mark.parametrize("ruta", [
     "/api/photos?limit=-1", "/api/photos?limit=100000", "/api/videos?limit=-1", "/api/videos?limit=100000",
     "/api/posts?limit=-1", "/api/posts?limit=100000", "/api/posts",
@@ -185,7 +184,6 @@ def test_demasiadas_etiquetas_se_rechazan(client):
 ENORME = "9" * 25
 
 
-@pendiente("API-12", "enteros fuera de rango llegan a la base y responden 500")
 @pytest.mark.parametrize("ruta", [
     f"/api/entries/{ENORME}", f"/api/photos?offset={ENORME}", f"/api/photos?limit={ENORME}",
     f"/api/photos?is_analog={ENORME}", f"/api/posts?limit=5&offset={ENORME}", f"/api/guestbook?page={ENORME}",

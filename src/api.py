@@ -7,10 +7,11 @@ newsletter (subscribe.py). Moderation and sending live in the CMS.
 """
 
 import re
+from typing import Annotated
 
 from workers import WorkerEntrypoint
 import asgi
-from fastapi import FastAPI, Request, HTTPException, Query
+from fastapi import FastAPI, Request, HTTPException, Path, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
@@ -55,6 +56,13 @@ async def escrituras_solo_desde_el_sitio(request: Request, call_next):
 app.include_router(app_public.router)
 app.include_router(guestbook.router)
 app.include_router(subscribe.router)
+
+
+# --- limites de paginacion (API-01 en docs/seguridad.md) ------------------------------
+# En SQLite `LIMIT -1` no tiene limite: sin tope, `?limit=-1` o `?limit=100000` devolvian
+# toda la tabla (y D1 cobra por filas leidas). El sitio pide como maximo limit=200.
+Limite = Annotated[int, Query(ge=1, le=200)]
+Desplazamiento = Annotated[int, Query(ge=0, le=1_000_000)]
 
 
 # --- helpers -------------------------------------------------------------------
@@ -110,8 +118,12 @@ def _parse_tags(tags):
 
 # --- entry detail --------------------------------------------------------------
 
+# API-12: un id fuera de rango llegaba a D1, que no lo puede representar, y respondia 500.
+Id = Annotated[int, Path(ge=1, le=2**31 - 1)]
+
+
 @app.get("/api/entries/{id}")
-async def get_entry(id: int, request: Request):
+async def get_entry(id: Id, request: Request):
     env = _env(request)
     entry = await db.get_published_detail(env, id)
     if entry is None:
@@ -206,11 +218,11 @@ async def get_photos(
     tags: str | None = None,
     date_from: str | None = None,
     date_to: str | None = None,
-    is_analog: int | None = None,
+    is_analog: Annotated[int | None, Query(ge=0, le=1)] = None,
     camera_model: str | None = None,
     film_stock: str | None = None,
-    limit: int = 24,
-    offset: int = 0,
+    limit: Limite = 24,
+    offset: Desplazamiento = 0,
 ):
     return await _media_list(
         request, "photo",
@@ -247,11 +259,11 @@ async def get_videos(
     tags: str | None = None,
     date_from: str | None = None,
     date_to: str | None = None,
-    is_analog: int | None = None,
+    is_analog: Annotated[int | None, Query(ge=0, le=1)] = None,
     camera_model: str | None = None,
     film_stock: str | None = None,
-    limit: int = 24,
-    offset: int = 0,
+    limit: Limite = 24,
+    offset: Desplazamiento = 0,
 ):
     return await _media_list(
         request, "video",
@@ -270,7 +282,7 @@ async def get_video_filters(request: Request):
 # --- posts ---------------------------------------------------------------------
 
 @app.get("/api/posts")
-async def get_posts(request: Request, limit: int | None = None, offset: int = 0):
+async def get_posts(request: Request, limit: Limite = 200, offset: Desplazamiento = 0):
     env = _env(request)
     rows = await db.get_posts(env, limit, offset)
     return [

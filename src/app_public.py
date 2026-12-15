@@ -9,8 +9,9 @@ Si todavia no existen, se responde vacio en vez de 500.
 """
 
 import json
+from typing import Annotated
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Query, Request
 
 from db import _to_dict, _to_list
 
@@ -46,7 +47,7 @@ async def get_ahora(request: Request):
 
 
 @router.get("/api/notes")
-async def get_notes(request: Request, limit: int = 20, offset: int = 0):
+async def get_notes(request: Request, limit: int = 20, offset: Annotated[int, Query(le=1_000_000)] = 0):
     env = request.scope["env"]
     limit = max(1, min(limit, 100))
     try:
