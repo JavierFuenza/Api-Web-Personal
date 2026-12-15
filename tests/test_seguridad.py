@@ -372,7 +372,6 @@ def test_lecturas_publicas_desde_cualquier_origen(client):
     assert r.headers.get("access-control-allow-origin") in ("*", OTRO)
 
 
-@pendiente("API-06", "cualquier sitio puede hacer que el navegador de sus visitas firme o suscriba correos")
 @pytest.mark.parametrize("ruta", ["/api/guestbook", "/api/newsletter/subscribe"])
 def test_escrituras_solo_desde_el_sitio(client, ruta):
     pre = client.options(ruta, headers={"Origin": OTRO, "Access-Control-Request-Method": "POST",

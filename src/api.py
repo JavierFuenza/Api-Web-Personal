@@ -12,11 +12,13 @@ from workers import WorkerEntrypoint
 import asgi
 from fastapi import FastAPI, Request, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 import db
 import app_public
 import guestbook
 import subscribe
+from common import env_str
 
 app = FastAPI()
 app.add_middleware(
@@ -25,6 +27,31 @@ app.add_middleware(
     allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
+
+
+# --- origen de las escrituras (API-06 en docs/seguridad.md) ---------------------------
+# Las lecturas son publicas desde cualquier origen. Las escrituras (firmar el libro,
+# suscribirse) solo desde el sitio y desde la propia API (las paginas de confirmar y de
+# baja mandan sus formularios con Origin = la API). Sin Origin se deja pasar: Gmail y
+# Yahoo hacen la baja en un clic (RFC 8058) desde sus servidores, sin Origin. No es un
+# limite de verdad (un servidor puede mandar POST sin Origin): para eso, rate limiting
+# en el borde (docs/seguridad.md, seccion 7).
+# El orden importa: CORSMiddleware responde el preflight él solo, asi que este
+# middleware tiene que ser MÁS EXTERNO que él: en Starlette el ultimo registrado es el
+# mas externo, por eso va despues de add_middleware(CORSMiddleware, ...).
+@app.middleware("http")
+async def escrituras_solo_desde_el_sitio(request: Request, call_next):
+    env = request.scope["env"]
+    permitidos = {env_str(env, "SITE_BASE").rstrip("/"), env_str(env, "API_BASE").rstrip("/")}
+    origen = request.headers.get("origin")
+    preflight_post = (request.method == "OPTIONS"
+                      and request.headers.get("access-control-request-method", "").upper() == "POST")
+    if (request.method == "POST" or preflight_post) and origen is not None and origen not in permitidos:
+        return JSONResponse({"ok": False, "error": "origin", "message": "Origen no permitido."},
+                            status_code=403)
+    return await call_next(request)
+
+
 app.include_router(app_public.router)
 app.include_router(guestbook.router)
 app.include_router(subscribe.router)
