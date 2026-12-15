@@ -30,6 +30,46 @@ app.add_middleware(
 )
 
 
+# --- tope del cuerpo (API-10 en docs/seguridad.md) --------------------------------------
+# POST /api/guestbook y /api/newsletter/subscribe leian y parseaban el cuerpo entero antes
+# de validar los largos. Los cuerpos legitimos son de unos cientos de bytes.
+MAX_BODY = 16 * 1024
+
+
+class LimiteDeCuerpo:
+    """Responde 413 a un POST de mas de MAX_BODY bytes. ASGI puro (no BaseHTTPMiddleware)
+    para poder cortar tambien un cuerpo por partes, sin Content-Length o con uno falso:
+    en ese caso se cuentan los bytes a medida que llegan."""
+
+    def __init__(self, app, maximo=MAX_BODY):
+        self.app = app
+        self.maximo = maximo
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or scope["method"] != "POST":
+            return await self.app(scope, receive, send)
+        largo = next((v for k, v in scope["headers"] if k == b"content-length"), None)
+        if largo is not None and largo.isdigit() and int(largo) > self.maximo:
+            resp = JSONResponse({"ok": False, "error": "too_large", "message": "Cuerpo demasiado grande."},
+                                status_code=413)
+            return await resp(scope, receive, send)
+        recibidos = 0
+
+        async def receive_limitado():
+            nonlocal recibidos
+            msg = await receive()
+            if msg["type"] == "http.request":
+                recibidos += len(msg.get("body", b""))
+                if recibidos > self.maximo:
+                    raise HTTPException(status_code=413, detail="Cuerpo demasiado grande")
+            return msg
+
+        await self.app(scope, receive_limitado, send)
+
+
+app.add_middleware(LimiteDeCuerpo)
+
+
 # --- origen de las escrituras (API-06 en docs/seguridad.md) ---------------------------
 # Las lecturas son publicas desde cualquier origen. Las escrituras (firmar el libro,
 # suscribirse) solo desde el sitio y desde la propia API (las paginas de confirmar y de

@@ -192,11 +192,22 @@ def test_enteros_enormes_no_rompen_la_api(anon, ruta):
     assert anon.get(ruta).status_code in (200, 400, 404, 422)
 
 
-@pendiente("API-10", "no hay tope de tamano del cuerpo: se parsea entero antes de validar")
 @pytest.mark.parametrize("ruta", ["/api/guestbook", "/api/newsletter/subscribe"])
 def test_cuerpo_gigante_responde_413(anon, ruta):
     cuerpo = '{"name": "a", "human": "7", "email": "a@b.cl", "message": "' + "x" * 200_000 + '"}'
     r = anon.post(ruta, content=cuerpo, headers={"content-type": "application/json"})
+    assert r.status_code == 413
+
+
+@pytest.mark.parametrize("ruta", ["/api/guestbook", "/api/newsletter/subscribe"])
+def test_cuerpo_gigante_por_partes_responde_413(anon, ruta):
+    """Sin Content-Length (Transfer-Encoding: chunked) el tope tambien aplica."""
+    def partes():
+        yield b'{"name": "a", "human": "7", "email": "a@b.cl", "message": "'
+        for _ in range(40):
+            yield b"x" * 5_000
+        yield b'"}'
+    r = anon.post(ruta, content=partes(), headers={"content-type": "application/json"})
     assert r.status_code == 413
 
 
