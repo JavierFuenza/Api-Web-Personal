@@ -56,3 +56,20 @@ def test_cors_allows_post(client):
         "Origin": "https://javierfuenzam.com", "Access-Control-Request-Method": "POST",
         "Access-Control-Request-Headers": "content-type"})
     assert r.status_code == 200
+
+
+def test_enlace_vencido_se_renueva_al_suscribirse_de_nuevo(client, env):
+    """API-11: el enlace de mas de 7 dias no confirma; volver a suscribirse manda uno nuevo."""
+    client.post("/api/newsletter/subscribe", json={"email": "v@example.com"})
+    tok = token_of(env, "v@example.com")
+    env.cms.conn.execute("UPDATE subscriber SET created_at = '2020-01-01T00:00:00Z', "
+                         "confirm_sent_at = '2020-01-01T00:00:00Z'")
+    env.cms.conn.commit()
+    r = client.post(f"/api/newsletter/confirm?token={tok}")
+    assert r.status_code == 410 and "venció" in r.text
+    assert status_of(env, "v@example.com") == "pending"
+
+    client.post("/api/newsletter/subscribe", json={"email": "v@example.com"})
+    assert len(env.EMAIL.sent) == 2  # reenvio: el anterior tenia mas de 10 minutos
+    assert client.post(f"/api/newsletter/confirm?token={token_of(env, 'v@example.com')}").status_code == 200
+    assert status_of(env, "v@example.com") == "active"

@@ -24,6 +24,7 @@ RATE_LIMIT = 5            # suscripciones por IP
 RATE_WINDOW_MIN = 60
 RESEND_AFTER_MIN = 10     # no reenviar la confirmacion antes de esto
 CONFIRM_MAX_24H = 3       # tope de confirmaciones por direccion en 24 h (API-09)
+CONFIRM_LINK_DAYS = 7     # el enlace de confirmacion vence a los 7 dias (API-11)
 
 OK_MESSAGE = "Listo. Te mandé un correo para confirmar la suscripción."
 
@@ -209,10 +210,17 @@ async def confirm_page(request: Request, token: str = ""):
 async def confirm(request: Request, token: str = ""):
     env = request.scope["env"]
     row = db._to_dict(await env.cms.prepare(
-        "SELECT id, status FROM subscriber WHERE token = ?").bind(token).first()) if token else None
+        "SELECT id, status, created_at, confirm_sent_at FROM subscriber WHERE token = ?"
+    ).bind(token).first()) if token else None
     if row is None:
         return _invalid_link(env)
     if row["status"] != "active":
+        enviado = row.get("confirm_sent_at") or row.get("created_at")
+        if enviado and enviado < ago_iso(days=CONFIRM_LINK_DAYS):
+            # Venció: la fila queda como esta y la persona vuelve a suscribirse.
+            return _page(env, "Enlace vencido",
+                         "<p>Este enlace venció. Suscríbete de nuevo desde la página y te mando uno nuevo.</p>"
+                         + _back(env), status=410)
         await env.cms.prepare(
             "UPDATE subscriber SET status = 'active', confirmed_at = ?, unsubscribed_at = NULL WHERE id = ?"
         ).bind(now_iso(), row["id"]).run()

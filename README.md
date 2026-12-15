@@ -12,7 +12,7 @@ y el envío del newsletter viven en el CMS, detrás de Cloudflare Access.
 | POST | `/api/guestbook` | JSON `{name, website?, message, human, company}`. `human` es la respuesta a "¿cuánto es tres más cuatro?" (`GUESTBOOK_ANSWER`). `company` es un honeypot: un campo oculto que debe ir vacío. La firma queda `pending` hasta aprobarla. Límite: 3 firmas por IP cada 10 min. Errores: `{ok:false, error, message}` con 400/429. |
 | POST | `/api/newsletter/subscribe` | JSON `{email, company}`. Manda el correo de confirmación (doble opt-in). Siempre responde lo mismo, esté o no suscrito. |
 | GET | `/api/newsletter/confirm?token=` | Página con el botón "confirmar suscripción". No confirma con GET, porque los filtros de correo abren los enlaces solos. |
-| POST | `/api/newsletter/confirm?token=` | Activa la suscripción. El enlace de confirmación vence a los 7 días. |
+| POST | `/api/newsletter/confirm?token=` | Activa la suscripción. El enlace de confirmación vence a los 7 días (410: hay que suscribirse de nuevo). |
 | GET | `/api/newsletter/unsubscribe?token=` | Página con el botón "darme de baja" (no da de baja con GET, porque los filtros de correo abren los enlaces solos). |
 | POST | `/api/newsletter/unsubscribe?token=` | Da de baja. También lo usan Gmail y Yahoo vía `List-Unsubscribe-Post` (RFC 8058). |
 

@@ -337,7 +337,6 @@ def test_confirmar_requiere_post(client, env):
     assert env.cms.conn.execute("SELECT status FROM subscriber").fetchone()[0] == "active"
 
 
-@pendiente("API-11", "el enlace de confirmacion no vence nunca")
 def test_enlace_de_confirmacion_vence(client, env):
     suscribir(client, "fresco@example.com", ip="198.51.100.40")
     suscribir(client, "viejo@example.com", ip="198.51.100.41")
