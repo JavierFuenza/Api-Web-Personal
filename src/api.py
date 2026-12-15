@@ -7,27 +7,132 @@ newsletter (subscribe.py). Moderation and sending live in the CMS.
 """
 
 import re
+from typing import Annotated
 
 from workers import WorkerEntrypoint
 import asgi
-from fastapi import FastAPI, Request, HTTPException, Query
+from fastapi import FastAPI, Request, HTTPException, Path, Query
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 import db
 import app_public
 import guestbook
 import subscribe
+from common import env_str
 
-app = FastAPI()
+# Sin /docs, /redoc ni /openapi.json (API-08 en docs/seguridad.md): Swagger carga JS de un CDN
+# y el esquema entero no tiene por que ser publico.
+app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
     allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
+
+
+# --- tope del cuerpo (API-10 en docs/seguridad.md) --------------------------------------
+# POST /api/guestbook y /api/newsletter/subscribe leian y parseaban el cuerpo entero antes
+# de validar los largos. Los cuerpos legitimos son de unos cientos de bytes.
+MAX_BODY = 16 * 1024
+
+
+class LimiteDeCuerpo:
+    """Responde 413 a un POST de mas de MAX_BODY bytes. ASGI puro (no BaseHTTPMiddleware)
+    para poder cortar tambien un cuerpo por partes, sin Content-Length o con uno falso:
+    en ese caso se cuentan los bytes a medida que llegan."""
+
+    def __init__(self, app, maximo=MAX_BODY):
+        self.app = app
+        self.maximo = maximo
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or scope["method"] != "POST":
+            return await self.app(scope, receive, send)
+        largo = next((v for k, v in scope["headers"] if k == b"content-length"), None)
+        if largo is not None and largo.isdigit() and int(largo) > self.maximo:
+            resp = JSONResponse({"ok": False, "error": "too_large", "message": "Cuerpo demasiado grande."},
+                                status_code=413)
+            return await resp(scope, receive, send)
+        recibidos = 0
+
+        async def receive_limitado():
+            nonlocal recibidos
+            msg = await receive()
+            if msg["type"] == "http.request":
+                recibidos += len(msg.get("body", b""))
+                if recibidos > self.maximo:
+                    raise HTTPException(status_code=413, detail="Cuerpo demasiado grande")
+            return msg
+
+        await self.app(scope, receive_limitado, send)
+
+
+app.add_middleware(LimiteDeCuerpo)
+
+
+# --- origen de las escrituras (API-06 en docs/seguridad.md) ---------------------------
+# Las lecturas son publicas desde cualquier origen. Las escrituras (firmar el libro,
+# suscribirse) solo desde el sitio y desde la propia API (las paginas de confirmar y de
+# baja mandan sus formularios con Origin = la API). Sin Origin se deja pasar: Gmail y
+# Yahoo hacen la baja en un clic (RFC 8058) desde sus servidores, sin Origin. No es un
+# limite de verdad (un servidor puede mandar POST sin Origin): para eso, rate limiting
+# en el borde (docs/seguridad.md, seccion 7).
+# El orden importa: CORSMiddleware responde el preflight él solo, asi que este
+# middleware tiene que ser MÁS EXTERNO que él: en Starlette el ultimo registrado es el
+# mas externo, por eso va despues de add_middleware(CORSMiddleware, ...).
+# Las paginas de confirmar y de baja llevan `Referrer-Policy: no-referrer` (API-04) y con esa
+# politica el navegador manda `Origin: null` en el POST de su formulario, aunque sea al mismo
+# origen (comprobado en Chromium). Esos dos endpoints solo actuan con el token secreto del
+# enlace, asi que ahi, y solo ahi, se acepta "null"; firmar y suscribir lo siguen rechazando.
+_RUTAS_CON_TOKEN = ("/api/newsletter/confirm", "/api/newsletter/unsubscribe")
+
+
+@app.middleware("http")
+async def escrituras_solo_desde_el_sitio(request: Request, call_next):
+    env = request.scope["env"]
+    permitidos = {env_str(env, "SITE_BASE").rstrip("/"), env_str(env, "API_BASE").rstrip("/")}
+    if request.url.path in _RUTAS_CON_TOKEN:
+        permitidos.add("null")
+    origen = request.headers.get("origin")
+    preflight_post = (request.method == "OPTIONS"
+                      and request.headers.get("access-control-request-method", "").upper() == "POST")
+    if (request.method == "POST" or preflight_post) and origen is not None and origen not in permitidos:
+        return JSONResponse({"ok": False, "error": "origin", "message": "Origen no permitido."},
+                            status_code=403)
+    return await call_next(request)
+
+
+# --- cabeceras de seguridad (API-04 en docs/seguridad.md) -------------------------------
+# Las paginas HTML de confirmar y de baja llevan el token en la URL: sin CSP, sin
+# Referrer-Policy. Todo el JSON, nosniff. Va declarado el ULTIMO, o sea el mas externo:
+# asi tambien llegan a los 403/413 de los middlewares de arriba.
+# `_page` (subscribe.py) solo usa un <style> en linea y un formulario a la propia API.
+_CSP_HTML = ("default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; "
+             "base-uri 'none'; frame-ancestors 'none'")
+
+
+@app.middleware("http")
+async def cabeceras_de_seguridad(request: Request, call_next):
+    resp = await call_next(request)
+    resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+    if resp.headers.get("content-type", "").startswith("text/html"):
+        resp.headers.setdefault("Content-Security-Policy", _CSP_HTML)
+        resp.headers.setdefault("Referrer-Policy", "no-referrer")
+    return resp
+
+
 app.include_router(app_public.router)
 app.include_router(guestbook.router)
 app.include_router(subscribe.router)
+
+
+# --- limites de paginacion (API-01 en docs/seguridad.md) ------------------------------
+# En SQLite `LIMIT -1` no tiene limite: sin tope, `?limit=-1` o `?limit=100000` devolvian
+# toda la tabla (y D1 cobra por filas leidas). El sitio pide como maximo limit=200.
+Limite = Annotated[int, Query(ge=1, le=200)]
+Desplazamiento = Annotated[int, Query(ge=0, le=1_000_000)]
 
 
 # --- helpers -------------------------------------------------------------------
@@ -74,17 +179,26 @@ def _reading_time(body, words_per_minute=200):
     return max(1, round(len(_excerpt(body, length=10**9).split()) / words_per_minute))
 
 
+MAX_TAGS = 10  # API-02: cada etiqueta es un parametro SQL y D1 admite 100 por consulta
+
+
 def _parse_tags(tags):
     if not tags:
         return None
     parsed = [t.strip() for t in tags.split(",") if t.strip()]
+    if len(parsed) > MAX_TAGS:
+        raise HTTPException(status_code=400, detail=f"Maximo {MAX_TAGS} etiquetas")
     return parsed or None
 
 
 # --- entry detail --------------------------------------------------------------
 
+# API-12: un id fuera de rango llegaba a D1, que no lo puede representar, y respondia 500.
+Id = Annotated[int, Path(ge=1, le=2**31 - 1)]
+
+
 @app.get("/api/entries/{id}")
-async def get_entry(id: int, request: Request):
+async def get_entry(id: Id, request: Request):
     env = _env(request)
     entry = await db.get_published_detail(env, id)
     if entry is None:
@@ -179,11 +293,11 @@ async def get_photos(
     tags: str | None = None,
     date_from: str | None = None,
     date_to: str | None = None,
-    is_analog: int | None = None,
+    is_analog: Annotated[int | None, Query(ge=0, le=1)] = None,
     camera_model: str | None = None,
     film_stock: str | None = None,
-    limit: int = 24,
-    offset: int = 0,
+    limit: Limite = 24,
+    offset: Desplazamiento = 0,
 ):
     return await _media_list(
         request, "photo",
@@ -220,11 +334,11 @@ async def get_videos(
     tags: str | None = None,
     date_from: str | None = None,
     date_to: str | None = None,
-    is_analog: int | None = None,
+    is_analog: Annotated[int | None, Query(ge=0, le=1)] = None,
     camera_model: str | None = None,
     film_stock: str | None = None,
-    limit: int = 24,
-    offset: int = 0,
+    limit: Limite = 24,
+    offset: Desplazamiento = 0,
 ):
     return await _media_list(
         request, "video",
@@ -243,7 +357,7 @@ async def get_video_filters(request: Request):
 # --- posts ---------------------------------------------------------------------
 
 @app.get("/api/posts")
-async def get_posts(request: Request, limit: int | None = None, offset: int = 0):
+async def get_posts(request: Request, limit: Limite = 200, offset: Desplazamiento = 0):
     env = _env(request)
     rows = await db.get_posts(env, limit, offset)
     return [

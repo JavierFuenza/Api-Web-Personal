@@ -1,6 +1,7 @@
 """Utilidades compartidas por los endpoints de escritura publicos."""
 
 import hashlib
+import hmac
 from datetime import datetime, timedelta, timezone
 
 
@@ -13,11 +14,18 @@ def ago_iso(**delta):
 
 
 def client_ip_hash(request, env):
-    """sha256(salt + ip). No guardamos la IP en claro."""
+    """HMAC-SHA256(secreto, ip). No guardamos la IP en claro.
+
+    Con una sal publica (la del repo) bastaria una copia de la D1 para revertir todos
+    los hashes: hay solo 2^32 IPv4 (API-05 en docs/seguridad.md). Por eso la clave es
+    un secreto: IP_SALT o, si falta, EMAIL_API_TOKEN; nunca una constante.
+    """
     ip = request.headers.get("cf-connecting-ip") or (
         request.client.host if request.client else "")
-    salt = getattr(env, "IP_SALT", None) or "web-personal"
-    return hashlib.sha256(f"{salt}:{ip}".encode()).hexdigest()
+    clave = getattr(env, "IP_SALT", None) or getattr(env, "EMAIL_API_TOKEN", None) or ""
+    if not clave:
+        raise RuntimeError("falta el secreto IP_SALT")
+    return hmac.new(clave.encode(), ip.encode(), hashlib.sha256).hexdigest()
 
 
 def env_str(env, name, default=""):

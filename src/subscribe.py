@@ -23,6 +23,8 @@ _EMAIL_RE = re.compile(r"^[^@\s]{1,64}@[^@\s]+\.[^@\s]{2,}$")
 RATE_LIMIT = 5            # suscripciones por IP
 RATE_WINDOW_MIN = 60
 RESEND_AFTER_MIN = 10     # no reenviar la confirmacion antes de esto
+CONFIRM_MAX_24H = 3       # tope de confirmaciones por direccion en 24 h (API-09)
+CONFIRM_LINK_DAYS = 7     # el enlace de confirmacion vence a los 7 dias (API-11)
 
 OK_MESSAGE = "Listo. Te mandé un correo para confirmar la suscripción."
 
@@ -104,11 +106,23 @@ def confirmation_email(env, token):
 
 
 async def _send_confirmation(env, subscriber_id, token, email):
+    """Manda la confirmacion, salvo que esa direccion ya haya recibido CONFIRM_MAX_24H en
+    las ultimas 24 h (API-09 en docs/seguridad.md). Si no se manda, no se avisa: la
+    respuesta al visitante es la misma de siempre, asi no se revela nada."""
+    enviadas = db._to_dict(await env.cms.prepare(
+        "SELECT COUNT(*) AS n FROM newsletter_confirm_log WHERE subscriber_id = ? AND sent_at > ?"
+    ).bind(subscriber_id, ago_iso(hours=24)).first())
+    if enviadas and enviadas["n"] >= CONFIRM_MAX_24H:
+        return
     subject, html, text = confirmation_email(env, token)
     await mailer.send(env, to=email, subject=subject, html=html, text=text)
+    ahora = now_iso()
+    await env.cms.prepare(
+        "INSERT INTO newsletter_confirm_log (subscriber_id, sent_at) VALUES (?, ?)"
+    ).bind(subscriber_id, ahora).run()
     await env.cms.prepare(
         "UPDATE subscriber SET confirm_sent_at = ? WHERE id = ?"
-    ).bind(now_iso(), subscriber_id).run()
+    ).bind(ahora, subscriber_id).run()
 
 
 # --- endpoints ------------------------------------------------------------------
@@ -166,16 +180,47 @@ async def subscribe(request: Request, data: Subscribe):
     return {"ok": True, "message": OK_MESSAGE}
 
 
+def _invalid_link(env):
+    return _page(env, "Enlace no válido",
+                 "<p>Este enlace no sirve o ya expiró. Puedes suscribirte de nuevo desde la página.</p>"
+                 + _back(env), status=404)
+
+
 @router.get("/api/newsletter/confirm", response_class=HTMLResponse)
+async def confirm_page(request: Request, token: str = ""):
+    """Pagina con un boton. No confirma con GET (API-03 en docs/seguridad.md): los filtros
+    de seguridad del correo (Safe Links, Mimecast...) abren los enlaces solos y dejarian
+    suscrita a gente que no hizo nada, con lo que el doble opt-in no probaria nada."""
+    env = request.scope["env"]
+    row = db._to_dict(await env.cms.prepare(
+        "SELECT status FROM subscriber WHERE token = ?").bind(token).first()) if token else None
+    if row is None:
+        return _invalid_link(env)
+    if row["status"] == "active":
+        return _page(env, "Suscripción confirmada",
+                     "<p>Tu suscripción ya estaba confirmada.</p>" + _back(env))
+    action = html_escape(confirm_url(env, token))
+    return _page(env, "Confirmar suscripción",
+                 '<p>Un clic más: confirma que quieres recibir un correo cada vez que publico algo.</p>'
+                 f'<form method="post" action="{action}"><button type="submit">confirmar suscripción</button></form>'
+                 + _back(env))
+
+
+@router.post("/api/newsletter/confirm", response_class=HTMLResponse)
 async def confirm(request: Request, token: str = ""):
     env = request.scope["env"]
     row = db._to_dict(await env.cms.prepare(
-        "SELECT id, status FROM subscriber WHERE token = ?").bind(token).first()) if token else None
+        "SELECT id, status, created_at, confirm_sent_at FROM subscriber WHERE token = ?"
+    ).bind(token).first()) if token else None
     if row is None:
-        return _page(env, "Enlace no válido",
-                     "<p>Este enlace no sirve o ya expiró. Puedes suscribirte de nuevo desde la página.</p>"
-                     + _back(env), status=404)
+        return _invalid_link(env)
     if row["status"] != "active":
+        enviado = row.get("confirm_sent_at") or row.get("created_at")
+        if enviado and enviado < ago_iso(days=CONFIRM_LINK_DAYS):
+            # Venció: la fila queda como esta y la persona vuelve a suscribirse.
+            return _page(env, "Enlace vencido",
+                         "<p>Este enlace venció. Suscríbete de nuevo desde la página y te mando uno nuevo.</p>"
+                         + _back(env), status=410)
         await env.cms.prepare(
             "UPDATE subscriber SET status = 'active', confirmed_at = ?, unsubscribed_at = NULL WHERE id = ?"
         ).bind(now_iso(), row["id"]).run()

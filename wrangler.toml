@@ -1,4 +1,4 @@
-name = "web-personal-cms-api"
+name = "api-web-personal"
 main = "src/api.py"
 compatibility_date = "2026-06-18"
 compatibility_flags = ["python_workers"]
@@ -31,4 +31,7 @@ GUESTBOOK_ANSWER = "7"
 # Opcionales, como secrets (no van en el repo publico):
 #   npx wrangler secret put NEWSLETTER_REPLY_TO    # a donde llegan las respuestas
 #   npx wrangler secret put GUESTBOOK_NOTIFY_TO    # aviso de firma nueva
-#   npx wrangler secret put IP_SALT                # sal para el hash de IP
+#   npx wrangler secret put IP_SALT                # clave del HMAC del hash de IP (API-05)
+# (todos con --name api-web-personal, el nombre de este Worker). IP_SALT deberia
+# existir: si falta se usa EMAIL_API_TOKEN, y si tampoco hay, la API responde 500.
+#   openssl rand -hex 32 | npx wrangler secret put IP_SALT --name api-web-personal
