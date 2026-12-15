@@ -415,7 +415,6 @@ def test_json_con_nosniff(client):
     assert client.get("/api/posts").headers.get("x-content-type-options") == "nosniff"
 
 
-@pendiente("API-08", "FastAPI publica /docs, /redoc y /openapi.json (Swagger carga JS de un CDN)")
 @pytest.mark.parametrize("ruta", ["/docs", "/redoc", "/openapi.json"])
 def test_sin_documentacion_automatica(client, ruta):
     assert client.get(ruta).status_code == 404

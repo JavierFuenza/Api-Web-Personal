@@ -21,7 +21,9 @@ import guestbook
 import subscribe
 from common import env_str
 
-app = FastAPI()
+# Sin /docs, /redoc ni /openapi.json (API-08 en docs/seguridad.md): Swagger carga JS de un CDN
+# y el esquema entero no tiene por que ser publico.
+app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
