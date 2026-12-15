@@ -23,6 +23,7 @@ _EMAIL_RE = re.compile(r"^[^@\s]{1,64}@[^@\s]+\.[^@\s]{2,}$")
 RATE_LIMIT = 5            # suscripciones por IP
 RATE_WINDOW_MIN = 60
 RESEND_AFTER_MIN = 10     # no reenviar la confirmacion antes de esto
+CONFIRM_MAX_24H = 3       # tope de confirmaciones por direccion en 24 h (API-09)
 
 OK_MESSAGE = "Listo. Te mandé un correo para confirmar la suscripción."
 
@@ -104,11 +105,23 @@ def confirmation_email(env, token):
 
 
 async def _send_confirmation(env, subscriber_id, token, email):
+    """Manda la confirmacion, salvo que esa direccion ya haya recibido CONFIRM_MAX_24H en
+    las ultimas 24 h (API-09 en docs/seguridad.md). Si no se manda, no se avisa: la
+    respuesta al visitante es la misma de siempre, asi no se revela nada."""
+    enviadas = db._to_dict(await env.cms.prepare(
+        "SELECT COUNT(*) AS n FROM newsletter_confirm_log WHERE subscriber_id = ? AND sent_at > ?"
+    ).bind(subscriber_id, ago_iso(hours=24)).first())
+    if enviadas and enviadas["n"] >= CONFIRM_MAX_24H:
+        return
     subject, html, text = confirmation_email(env, token)
     await mailer.send(env, to=email, subject=subject, html=html, text=text)
+    ahora = now_iso()
+    await env.cms.prepare(
+        "INSERT INTO newsletter_confirm_log (subscriber_id, sent_at) VALUES (?, ?)"
+    ).bind(subscriber_id, ahora).run()
     await env.cms.prepare(
         "UPDATE subscriber SET confirm_sent_at = ? WHERE id = ?"
-    ).bind(now_iso(), subscriber_id).run()
+    ).bind(ahora, subscriber_id).run()
 
 
 # --- endpoints ------------------------------------------------------------------

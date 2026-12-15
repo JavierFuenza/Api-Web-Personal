@@ -349,7 +349,6 @@ def test_enlace_de_confirmacion_vence(client, env):
     assert estados == {"fresco@example.com": "active", "viejo@example.com": "pending"}
 
 
-@pendiente("API-09", "una misma direccion puede recibir una confirmacion cada 10 min, sin tope diario")
 def test_tope_de_confirmaciones_por_destinatario(client, env):
     for i in range(10):
         suscribir(client, "victima@example.com", ip=f"203.0.113.{i + 1}")
