@@ -15,7 +15,7 @@ def test_double_opt_in_flow(client, env):
     assert msg["to"] == "ana@example.com" and tok in msg["html"] and tok in msg["text"]
     assert msg["from"] == {"address": "newsletter@javierfuenzam.com", "name": "Javier Fuenzalida"}
 
-    r = client.get(f"/api/newsletter/confirm?token={tok}")
+    r = client.post(f"/api/newsletter/confirm?token={tok}")  # el boton de la pagina (API-03)
     assert r.status_code == 200 and "confirmada" in r.text
     assert status_of(env, "ana@example.com") == "active"
 
@@ -27,7 +27,7 @@ def test_double_opt_in_flow(client, env):
 def test_unsubscribe_needs_post(client, env):
     client.post("/api/newsletter/subscribe", json={"email": "b@example.com"})
     tok = token_of(env, "b@example.com")
-    client.get(f"/api/newsletter/confirm?token={tok}")
+    client.post(f"/api/newsletter/confirm?token={tok}")
     page = client.get(f"/api/newsletter/unsubscribe?token={tok}")
     assert "<form" in page.text and status_of(env, "b@example.com") == "active"
     r = client.post(f"/api/newsletter/unsubscribe?token={tok}", data={"List-Unsubscribe": "One-Click"})

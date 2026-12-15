@@ -316,15 +316,10 @@ def test_post_solo_acepta_json(client):
 
 
 def confirmar(client, token):
-    """Confirma como lo haria el boton de la pagina: POST; si la API todavia no
-    tiene POST (API-03 abierto), con GET."""
-    r = client.post(f"/api/newsletter/confirm?token={token}")
-    if r.status_code == 405:
-        r = client.get(f"/api/newsletter/confirm?token={token}")
-    return r
+    """Confirma como lo hace el boton de la pagina: con POST."""
+    return client.post(f"/api/newsletter/confirm?token={token}")
 
 
-@pendiente("API-03", "GET confirma: los antivirus de correo abren el enlace y suscriben a quien no lo pidio")
 def test_confirmar_requiere_post(client, env):
     suscribir(client, "c@example.com")
     token = env.cms.conn.execute("SELECT token FROM subscriber").fetchone()[0]

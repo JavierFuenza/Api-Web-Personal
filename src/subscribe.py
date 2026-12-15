@@ -179,15 +179,39 @@ async def subscribe(request: Request, data: Subscribe):
     return {"ok": True, "message": OK_MESSAGE}
 
 
+def _invalid_link(env):
+    return _page(env, "Enlace no válido",
+                 "<p>Este enlace no sirve o ya expiró. Puedes suscribirte de nuevo desde la página.</p>"
+                 + _back(env), status=404)
+
+
 @router.get("/api/newsletter/confirm", response_class=HTMLResponse)
+async def confirm_page(request: Request, token: str = ""):
+    """Pagina con un boton. No confirma con GET (API-03 en docs/seguridad.md): los filtros
+    de seguridad del correo (Safe Links, Mimecast...) abren los enlaces solos y dejarian
+    suscrita a gente que no hizo nada, con lo que el doble opt-in no probaria nada."""
+    env = request.scope["env"]
+    row = db._to_dict(await env.cms.prepare(
+        "SELECT status FROM subscriber WHERE token = ?").bind(token).first()) if token else None
+    if row is None:
+        return _invalid_link(env)
+    if row["status"] == "active":
+        return _page(env, "Suscripción confirmada",
+                     "<p>Tu suscripción ya estaba confirmada.</p>" + _back(env))
+    action = html_escape(confirm_url(env, token))
+    return _page(env, "Confirmar suscripción",
+                 '<p>Un clic más: confirma que quieres recibir un correo cada vez que publico algo.</p>'
+                 f'<form method="post" action="{action}"><button type="submit">confirmar suscripción</button></form>'
+                 + _back(env))
+
+
+@router.post("/api/newsletter/confirm", response_class=HTMLResponse)
 async def confirm(request: Request, token: str = ""):
     env = request.scope["env"]
     row = db._to_dict(await env.cms.prepare(
         "SELECT id, status FROM subscriber WHERE token = ?").bind(token).first()) if token else None
     if row is None:
-        return _page(env, "Enlace no válido",
-                     "<p>Este enlace no sirve o ya expiró. Puedes suscribirte de nuevo desde la página.</p>"
-                     + _back(env), status=404)
+        return _invalid_link(env)
     if row["status"] != "active":
         await env.cms.prepare(
             "UPDATE subscriber SET status = 'active', confirmed_at = ?, unsubscribed_at = NULL WHERE id = ?"
