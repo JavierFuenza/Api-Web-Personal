@@ -260,7 +260,6 @@ def test_limite_por_ip_no_se_salta_con_x_forwarded_for(client):
     assert r.status_code == 429
 
 
-@pendiente("API-05", "sin IP_SALT el hash de IP usa una sal publica del repo y se revierte por fuerza bruta")
 def test_hash_de_ip_no_usa_sal_publica(client, env):
     assert getattr(env, "IP_SALT", None) is None
     ip = "203.0.113.7"
