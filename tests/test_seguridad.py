@@ -175,7 +175,6 @@ def test_limit_tiene_tope(client, env, ruta):
         assert len(r.json()) <= 200
 
 
-@pendiente("API-02", "sin tope de etiquetas: D1 admite como maximo 100 parametros por consulta")
 def test_demasiadas_etiquetas_se_rechazan(client):
     tags = ",".join(f"t{i}" for i in range(150))
     assert client.get(f"/api/photos?tags={tags}").status_code in (400, 422)

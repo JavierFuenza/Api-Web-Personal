@@ -109,10 +109,15 @@ def _reading_time(body, words_per_minute=200):
     return max(1, round(len(_excerpt(body, length=10**9).split()) / words_per_minute))
 
 
+MAX_TAGS = 10  # API-02: cada etiqueta es un parametro SQL y D1 admite 100 por consulta
+
+
 def _parse_tags(tags):
     if not tags:
         return None
     parsed = [t.strip() for t in tags.split(",") if t.strip()]
+    if len(parsed) > MAX_TAGS:
+        raise HTTPException(status_code=400, detail=f"Maximo {MAX_TAGS} etiquetas")
     return parsed or None
 
 
