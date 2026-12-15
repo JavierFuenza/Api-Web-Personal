@@ -21,7 +21,7 @@ y el envío del newsletter viven en el CMS, detrás de Cloudflare Access.
 1. Crear las tablas (idempotente): `npx wrangler d1 execute cms --remote --file=./sql/guestbook_newsletter.sql`
 2. Dar de alta `javierfuenzam.com` en Email Service (Dashboard › Email › Email Sending). Agrega registros DNS en `cf-bounce.javierfuenzam.com` (SPF y DKIM).
 3. Plan: en Workers Free solo se puede mandar a direcciones verificadas de la cuenta. Para mandar a cualquier suscriptor hace falta Workers Paid (3.000 correos al mes incluidos, luego US$0,35 por 1.000).
-4. Secret `IP_SALT` (clave del HMAC del hash de IP; si falta se usa `EMAIL_API_TOKEN`, y sin ninguno de los dos la API responde 500): `openssl rand -hex 32 | npx wrangler secret put IP_SALT --name web-personal-cms-api`. Opcionales: `NEWSLETTER_REPLY_TO`, `GUESTBOOK_NOTIFY_TO` (aviso de firma nueva).
+4. Secret `IP_SALT` (clave del HMAC del hash de IP; si falta se usa `EMAIL_API_TOKEN`, y sin ninguno de los dos la API responde 500): `openssl rand -hex 32 | npx wrangler secret put IP_SALT --name api-web-personal`. Opcionales: `NEWSLETTER_REPLY_TO`, `GUESTBOOK_NOTIFY_TO` (aviso de firma nueva).
 5. Desplegar: `uv run pywrangler deploy`.
 
 ### Pruebas
